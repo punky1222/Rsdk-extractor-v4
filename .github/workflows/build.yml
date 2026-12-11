@@ -4,31 +4,70 @@ name: Sonic 1 2013 RSDKv4 Extraction
 on:
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 jobs:
-  prepare:
-    runs-on: windows-latest
+  extract:
+    runs-on: ubuntu-latest
 
     steps:
+      - name: Checkout this repository
+        uses: actions/checkout@v4
+
       - name: Download Sonic 1 Data.rsdk
-        shell: pwsh
         run: |
-          $url = "https://github.com/punky1222/Rsdk-extractor-v4/releases/download/v1.0/Data.rsdk"
-          Invoke-WebRequest -Uri $url -OutFile Data.rsdk
+          curl -fL \
+            "https://github.com/punky1222/Rsdk-extractor-v4/releases/download/v1.0/Data.rsdk" \
+            -o Data.rsdk
 
-      - name: Verify SHA256
-        shell: pwsh
+      - name: Verify archive
         run: |
-          $expected = "fed2403f352186e7ab8e5211ad9a5947266df1e5876f0cd7dc342d26e557fbb9"
-          $actual = (Get-FileHash Data.rsdk -Algorithm SHA256).Hash.ToLower()
+          echo "Checking SHA-256..."
+          echo "fed2403f352186e7ab8e5211ad9a5947266df1e5876f0cd7dc342d26e557fbb9  Data.rsdk" | sha256sum -c -
 
-          if ($actual -ne $expected) {
-            throw "Data.rsdk checksum mismatch!"
-          }
+          echo "Archive MD5:"
+          md5sum Data.rsdk
 
-          Write-Host "Checksum verified."
+          echo "Archive size:"
+          stat -c%s Data.rsdk
 
-      - name: Upload verified archive
+      - name: Download RSDK extractor source
+        uses: actions/checkout@v4
+        with:
+          repository: monomadic/sonic-rs
+          ref: master
+          path: sonic-rs
+
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Build and extract
+        run: |
+          cargo run --release \
+            --manifest-path sonic-rs/Cargo.toml \
+            --package rsdk-extract \
+            -- Data.rsdk
+
+      - name: Check extraction output
+        run: |
+          if [ ! -d resources ]; then
+            echo "ERROR: No resources folder was created."
+            exit 1
+          fi
+
+          COUNT=$(find resources -type f | wc -l)
+          echo "Extracted files: $COUNT"
+
+          if [ "$COUNT" -eq 0 ]; then
+            echo "ERROR: No files were extracted."
+            exit 1
+          fi
+
+      - name: Upload extracted files
         uses: actions/upload-artifact@v4
         with:
-          name: Sonic1-2013-Data-RSDK
-          path: Data.rsdk
+          name: Sonic1-2013-Extracted
+          path: resources/
+          if-no-files-found: error
+          compression-level: 6
