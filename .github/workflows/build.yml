@@ -1,1 +1,34 @@
 
+name: Sonic 1 2013 RSDKv4 Extraction
+
+on:
+  workflow_dispatch:
+
+jobs:
+  prepare:
+    runs-on: windows-latest
+
+    steps:
+      - name: Download Sonic 1 Data.rsdk
+        shell: pwsh
+        run: |
+          $url = "https://github.com/punky1222/Rsdk-extractor-v4/releases/download/v1.0/Data.rsdk"
+          Invoke-WebRequest -Uri $url -OutFile Data.rsdk
+
+      - name: Verify SHA256
+        shell: pwsh
+        run: |
+          $expected = "fed2403f352186e7ab8e5211ad9a5947266df1e5876f0cd7dc342d26e557fbb9"
+          $actual = (Get-FileHash Data.rsdk -Algorithm SHA256).Hash.ToLower()
+
+          if ($actual -ne $expected) {
+            throw "Data.rsdk checksum mismatch!"
+          }
+
+          Write-Host "Checksum verified."
+
+      - name: Upload verified archive
+        uses: actions/upload-artifact@v4
+        with:
+          name: Sonic1-2013-Data-RSDK
+          path: Data.rsdk
